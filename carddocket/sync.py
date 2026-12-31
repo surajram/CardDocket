@@ -12,6 +12,11 @@ FIRST = dict(alerts=60, statements=400)   # days to look back the first time
 
 
 def fetch(box, store, days, say):
+    if not getattr(box, "dkim_capable", True):
+        raise mail.MailError(
+            "Cannot verify bank DKIM signatures for this mailbox yet; "
+            "sync stopped without saving or marking any messages as processed."
+        )
     seen, count = {r["gmail_id"] for r in store.all("select gmail_id from mails where result<>'unread'")}, collections.Counter()
     todo = [i for i in reversed(box.ids(f"{alerts.SEARCH} newer_than:{days or FIRST['alerts']}d")) if i not in seen]
     meta = settings.load("statements.json")
@@ -72,7 +77,8 @@ def unlock(store, guess, say):
 def run(db, say=lambda t: None, guess=None):
     store, started, was = Store(db), dt.datetime.now(), settings.load("sync.json")
     try:
-        say("Connecting to Gmail")
+        label = "iCloud relay" if (settings.read().get("mail") or {}).get("kind") == "icloud_relay" else "Gmail"
+        say(f"Connecting to {label}")
         box = mail.connect()
         try:
             count = fetch(box, store, (started - dt.datetime.fromisoformat(was["ok"])).days + 3 if was.get("ok") else 0, say)

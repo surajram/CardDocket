@@ -32,7 +32,7 @@ def flat(rich, plain):
 def sender(headers):
     """The bank whose domain signed this mail, or "cred", by Gmail's own DKIM result. Forged senders return None."""
     auth = next((v for k, v in headers if k.lower() == "authentication-results"), "")   # Gmail puts its own on top
-    if not auth.strip().lower().startswith("mx.google.com"):
+    if not re.match(r"mx\.google\.com(?:\s|;|$)", auth.strip(), re.I):
         return None
     for d in re.findall(r"dkim=pass[^;]*?header\.[id]=@?([\w.-]+)", auth):
         for key, domains in [(k, i["domains"]) for k, i in ISSUERS.items()] + [("cred", ["cred.club"])]:
@@ -202,4 +202,12 @@ def connect(m=None):
     m = m or settings.read().get("mail")
     if not m:
         raise SignedOut("Gmail is not connected yet")
-    return Imap(m["user"], m["password"]) if m["kind"] == "imap" else Google(m["client"], m["refresh"])
+    kind = m["kind"]
+    if kind == "imap":
+        return Imap(m["user"], m["password"])
+    if kind == "google":
+        return Google(m["client"], m["refresh"])
+    if kind == "icloud_relay":
+        import icloud_relay
+        return icloud_relay.from_settings(m)
+    raise MailError(f"Unknown mail connection: {kind}")

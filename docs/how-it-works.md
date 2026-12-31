@@ -14,6 +14,7 @@ CRED receipt ── a bill paid there ──────────────
 | `start` | sets up `.venv` once, then runs everything |
 | `carddocket/server.py` | the page, its API, setup and the 15 minute cycle |
 | `carddocket/mail.py` | the two ways into Gmail, and who really signed a mail |
+| `carddocket/icloud_relay.py` | optional iCloud MCP relay adapter (fail-closed without DKIM; see [icloud-relay.md](icloud-relay.md)) |
 | `carddocket/sync.py` | new mail in, each mail once |
 | `carddocket/alerts.py` | an alert mail becomes a spend or a payment |
 | `carddocket/pdfs.py` | which card a statement belongs to, and its password |
