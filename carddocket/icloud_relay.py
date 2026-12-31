@@ -8,7 +8,7 @@ Installed icloud_mcp tool contract:
 Security: Authentication-Results from this relay are not trusted. Unverified From-based
 ingestion is available only with an explicit opt-in; spoofed bank mail remains a risk.
 """
-import base64, collections, datetime as dt, email.header, email.utils, hashlib, ipaddress, json, os, re, socket
+import base64, collections, datetime as dt, email.header, email.utils, hashlib, ipaddress, json, os, re, socket, time
 import urllib.error, urllib.parse, urllib.request
 import mail
 
@@ -484,11 +484,29 @@ class McpHttpClient:
         return result
 
 
+RETRY_WAITS = (2, 8, 30)
+
+
+def _retrying(call):
+    """Every tool used here only reads, so a dropped Apple connection is safe to ask again."""
+    def run(name, args):
+        for wait in RETRY_WAITS:
+            try:
+                return call(name, args)
+            except (mail.SignedOut, mail.RateLimit):
+                raise
+            except mail.MailError:
+                time.sleep(wait)
+        return call(name, args)
+    return run
+
+
 class IcloudRelay:
     """Read-only CardDocket mailbox adapter backed by the iCloud MCP relay tools."""
     dkim_capable = False
 
     def __init__(self, call, folders=DEFAULT_FOLDERS, limit=MAX_LIMIT, today=None, allow_unverified=False):
+        call = _retrying(call)
         if not callable(call):
             raise mail.MailError("iCloud relay client is not configured")
         if isinstance(folders, str):

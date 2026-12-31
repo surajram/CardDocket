@@ -342,6 +342,25 @@ class OptInUnverified(unittest.TestCase):
             self.assertEqual(icloud_relay.McpHttpClient("http://127.0.0.1:1/mcp")("email_search", {}), {"result": []})
 
 
+class Retry(unittest.TestCase):
+    def test_dropped_connection_is_asked_again_then_given_up(self):
+        calls = []
+        def flaky(name, args):
+            calls.append(name)
+            if len(calls) < 3:
+                raise mail.MailError("iCloud relay tool failed")
+            return "ok"
+        with mock.patch("time.sleep"):
+            self.assertEqual(icloud_relay.IcloudRelay(flaky).call("email_search", {}), "ok")
+            def dead(name, args):
+                calls.append(name)
+                raise mail.MailError("iCloud relay tool failed")
+            calls.clear()
+            with self.assertRaises(mail.MailError):
+                icloud_relay.IcloudRelay(dead).call("email_search", {})
+        self.assertEqual(len(calls), 4)
+
+
 class TransportAndDispatch(unittest.TestCase):
     def test_mail_connect_dispatch(self):
         with mock.patch("icloud_relay.from_settings", return_value="relay-box") as m:
