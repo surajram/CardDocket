@@ -1,0 +1,21 @@
+[Unit]
+Description=CardDocket (reads mail through the iCloud relay)
+After=network-online.target dagobah-hermes-icloud.service tailscaled.service
+Wants=network-online.target
+
+[Service]
+User=carddocket
+StateDirectory=carddocket
+StateDirectoryMode=0700
+Environment=CARDDOCKET_DATA=/var/lib/carddocket
+UMask=0077
+ExecStart=/opt/carddocket/.venv/bin/python -B /opt/carddocket/carddocket/server.py --no-browser --tailscale
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+MemoryMax=512M
+
+[Install]
+WantedBy=multi-user.target

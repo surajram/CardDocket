@@ -52,7 +52,7 @@ class App:
         if not self.syncing.acquire(blocking=False):
             raise ValueError("Already reading your mail")
         try:
-            self.say("Connecting to Gmail")
+            self.say("Reading your mail")
             n = sync.run(self.db, self.say, self.guess)
             self.problem = None
             return dict(added=n["bills"], alerts=n["alerts"])
