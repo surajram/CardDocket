@@ -5,13 +5,10 @@ Installed icloud_mcp tool contract:
   - email_get_message(message_id, folder, include_body=True, full_html=False) -> dict
   - email_get_attachment(message_id, attachment, folder, save_dir=None) -> [summary, File(...)]
 
-Security: CardDocket never trusts From/sender headers, body text containing "dkim=pass",
-or unverified Authentication-Results headers. Because the relay tool contract does not
-provide raw RFC 5322 headers or verifiable DKIM evidence, this adapter fails closed:
-messages carry no trusted Authentication-Results header, mail.sender() returns None,
-and sync.fetch() raises MailError without persisting unsigned messages as processed.
+Security: Authentication-Results from this relay are not trusted. Unverified From-based
+ingestion is available only with an explicit opt-in; spoofed bank mail remains a risk.
 """
-import base64, collections, datetime as dt, email.header, email.utils, hashlib, json, os, re, socket
+import base64, collections, datetime as dt, email.header, email.utils, hashlib, ipaddress, json, os, re, socket
 import urllib.error, urllib.parse, urllib.request
 import mail
 
@@ -225,7 +222,7 @@ def make_id(folder, message_id):
     """Deterministic, filesystem-safe ID that cannot collide with Gmail hex IDs or across folders."""
     id_str = str(message_id).strip()
     if not id_str:
-        raise mail.MailError("iCloud relay returned a message without a message_id")
+        raise mail.MailError("iCloud relay returned a message without an id")
     tag = hashlib.sha256(str(folder).encode("utf-8")).hexdigest()[:8]
     safe_id = re.sub(r"[^A-Za-z0-9_-]", "_", id_str)
     if safe_id != id_str or len(safe_id) > 64:
@@ -408,11 +405,17 @@ class McpHttpClient:
     """Minimal stdlib JSON-RPC 2.0 HTTP client for MCP tools/call.
     Never called unless explicitly constructed with a relay URL.
     """
-    def __init__(self, url, timeout=20, token=None):
+    def __init__(self, url, timeout=20, token=None, allow_private_http=False):
         parsed = urllib.parse.urlparse(str(url or ""))
         if parsed.scheme not in ("http", "https") or not parsed.netloc:
             raise mail.MailError("iCloud relay URL must be an http:// or https:// address")
-        if parsed.scheme == "http" and parsed.hostname not in ("127.0.0.1", "localhost", "::1"):
+        local = parsed.hostname in ("127.0.0.1", "localhost", "::1")
+        if allow_private_http is True and not local:
+            try:   # a container bridge on this same computer; names are refused
+                local = ipaddress.ip_address(parsed.hostname).is_private
+            except ValueError:
+                pass
+        if parsed.scheme == "http" and not local:
             raise mail.MailError("Use HTTPS for a relay outside this computer")
         self.url = url
         self.timeout = timeout
@@ -429,12 +432,21 @@ class McpHttpClient:
         }).encode("utf-8")
         req = urllib.request.Request(self.url, data=body, method="POST")
         req.add_header("Content-Type", "application/json")
-        req.add_header("Accept", "application/json")
+        req.add_header("Accept", "application/json, text/event-stream")
         if self.token:
             req.add_header("Authorization", "Bearer " + str(self.token))
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as r:
-                envelope = json.load(r)
+                content_type = getattr(r, "headers", {}).get("Content-Type", "")
+                if "text/event-stream" in content_type:
+                    events = r.read().decode("utf-8").splitlines()
+                    payloads = [line[5:].strip() for line in events if line.startswith("data:")]
+                    envelope = next((item for item in (json.loads(p) for p in payloads)
+                                     if isinstance(item, dict) and item.get("id") == self._next_id), None)
+                    if envelope is None:
+                        raise ValueError("MCP response did not match request")
+                else:
+                    envelope = json.load(r)
         except urllib.error.HTTPError as e:
             if e.code == 429:
                 raise mail.RateLimit("iCloud relay asked us to slow down. Try again in a minute.")
@@ -476,7 +488,7 @@ class IcloudRelay:
     """Read-only CardDocket mailbox adapter backed by the iCloud MCP relay tools."""
     dkim_capable = False
 
-    def __init__(self, call, folders=DEFAULT_FOLDERS, limit=MAX_LIMIT, today=None):
+    def __init__(self, call, folders=DEFAULT_FOLDERS, limit=MAX_LIMIT, today=None, allow_unverified=False):
         if not callable(call):
             raise mail.MailError("iCloud relay client is not configured")
         if isinstance(folders, str):
@@ -485,6 +497,7 @@ class IcloudRelay:
         self.limit = max(1, min(int(limit), MAX_LIMIT))
         self.call = call
         self.today = today
+        self.allow_unverified = allow_unverified is True
         self.truncated = False
         self._refs = {}
 
@@ -517,9 +530,9 @@ class IcloudRelay:
             for row in rows:
                 if not isinstance(row, dict):
                     raise mail.MailError("iCloud relay returned an unexpected search summary")
-                raw_id = row.get("message_id")
+                raw_id = row.get("id")
                 if raw_id is None or str(raw_id).strip() == "":
-                    raise mail.MailError("iCloud relay returned a search summary without message_id")
+                    raise mail.MailError("iCloud relay returned a search summary without id")
                 msg_id = str(raw_id).strip()
                 row_folder = str(row.get("folder") or folder)
                 subj = row.get("subject")
@@ -561,7 +574,7 @@ class IcloudRelay:
         if not isinstance(msg, dict):
             raise mail.MailError("iCloud relay did not return a message object")
         msg_folder = str(msg.get("folder") or folder)
-        raw_id = msg.get("message_id")
+        raw_id = msg.get("id")
         msg_id = str(raw_id).strip() if raw_id is not None and str(raw_id).strip() else message_id
         body_text = _str_field(msg, "body_text", "text")
         body_html = _str_field(msg, "body_html", "html")
@@ -584,6 +597,23 @@ class IcloudRelay:
     def close(self):
         pass
 
+    def sender(self, headers):
+        """Unverified From-based attribution, available only by explicit opt-in."""
+        if not self.allow_unverified:
+            return None
+        values = [str(v) for k, v in headers if k.lower() == "from"]
+        if len(values) != 1 or "," in values[0] or "\n" in values[0]:
+            return None
+        address = email.utils.parseaddr(values[0])[1].lower()
+        if address.count("@") != 1:
+            return None
+        domain = address.rsplit("@", 1)[1]
+        from issuers import ISSUERS
+        for name, info in ISSUERS.items():
+            if any(domain == d for d in info["domains"]):
+                return name
+        return "cred" if domain == "cred.club" else None
+
 
 def from_settings(cfg):
     """Construct an IcloudRelay from a settings.json 'mail' entry."""
@@ -591,5 +621,7 @@ def from_settings(cfg):
     if not url:
         raise mail.MailError("iCloud relay URL is not configured")
     # A bearer token must never be copied into CardDocket's settings file.
-    client = McpHttpClient(url, timeout=cfg.get("timeout", 20), token=os.environ.get("CARDDOCKET_RELAY_TOKEN"))
-    return IcloudRelay(client, folders=cfg.get("folders", DEFAULT_FOLDERS), limit=cfg.get("limit", MAX_LIMIT))
+    client = McpHttpClient(url, timeout=cfg.get("timeout", 20), token=os.environ.get("CARDDOCKET_RELAY_TOKEN"),
+                           allow_private_http=cfg.get("allow_private_http", False))
+    return IcloudRelay(client, folders=cfg.get("folders", DEFAULT_FOLDERS), limit=cfg.get("limit", MAX_LIMIT),
+                       allow_unverified=cfg.get("allow_unverified", False))

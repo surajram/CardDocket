@@ -12,7 +12,7 @@ FIRST = dict(alerts=60, statements=400)   # days to look back the first time
 
 
 def fetch(box, store, days, say):
-    if not getattr(box, "dkim_capable", True):
+    if not getattr(box, "dkim_capable", True) and not getattr(box, "allow_unverified", False):
         raise mail.MailError(
             "Cannot verify bank DKIM signatures for this mailbox yet; "
             "sync stopped without saving or marking any messages as processed."
@@ -25,7 +25,7 @@ def fetch(box, store, days, say):
     for n, i in enumerate(bills):
         say(f"Reading bank mail, {n + 1} of {total}")
         m = box.get(i)
-        issuer, files = mail.sender(m.headers), []
+        issuer, files = (box.sender(m.headers) if hasattr(box, "sender") else mail.sender(m.headers)), []
         if pdfs.is_statement(issuer, m.subject):
             for k, data in enumerate(m.pdfs()):
                 files.append(f"{i}-{k}.pdf")
@@ -36,7 +36,7 @@ def fetch(box, store, days, say):
     for n, i in enumerate(todo):
         say(f"Reading bank mail, {len(bills) + n + 1} of {total}")
         m = box.get(i)
-        issuer = mail.sender(m.headers)
+        issuer = box.sender(m.headers) if hasattr(box, "sender") else mail.sender(m.headers)
         a = alerts.read(issuer, m.text) if issuer else "unsigned"
         store.add_alert(i, issuer, a)
         count["alerts"] += isinstance(a, dict)

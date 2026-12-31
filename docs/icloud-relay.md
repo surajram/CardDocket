@@ -66,3 +66,17 @@ Before changing this adapter to ingest live iCloud bank mail, the relay and Card
 - **No setup UI:** CardDocket's web setup page still configures Gmail (app password or Google OAuth) only.
 - **Mock-tested only:** All tests use mocked tool responses and made-up messages without connecting to a real mailbox.
 - **No unsigned cache for unverified adapters:** Because `sync.fetch()` raises `MailError` when `dkim_capable` is `False`, unsigned/unverified iCloud messages are not persisted to `mails` or `statements.json`, so a future DKIM verifier can process them cleanly. (Gmail still caches `"unsigned"` for mail that Gmail itself checked and found unsigned.)
+
+## Running without DKIM verification (opt-in)
+
+DKIM verification is deferred. Setting `"allow_unverified": true` in the `mail` entry of `settings.json` lets sync read the
+relay's mail, naming the bank by the exact domain of `From` only. **This is not authentication: a forged mail can add a false
+charge or statement, or mark a bill as paid.** Check the amount with your bank before paying. Without the flag, sync stops.
+This section replaces the statements above that iCloud sync always fails closed.
+
+`"allow_private_http": true` permits plain HTTP to a private IP address, for a relay on a container bridge of the same
+computer. `deploy/carddocket.service` is the unit used for that.
+
+```json
+{"mail": {"kind": "icloud_relay", "url": "http://<relay-private-ip>:8766/mcp", "allow_private_http": true, "allow_unverified": true, "timeout": 60}}
+```

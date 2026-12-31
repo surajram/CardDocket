@@ -76,11 +76,11 @@ class QueryAdaptation(unittest.TestCase):
         relay = FakeRelay(
             search_map={
                 ("INBOX", "cred.club"): [
-                    {"message_id": "10", "date": "2026-12-20T10:00:00Z", "subject": "Bill payment was successful"},
-                    {"message_id": "11", "date": "2026-12-21T10:00:00Z", "subject": "Newsletter"},
+                    {"id": "10", "date": "2026-12-20T10:00:00Z", "subject": "Bill payment was successful"},
+                    {"id": "11", "date": "2026-12-21T10:00:00Z", "subject": "Newsletter"},
                 ],
                 ("Archive/2026", "cred.club"): [
-                    {"message_id": "10", "date": "2026-12-22T10:00:00Z", "subject": "Bill payment was successful"},
+                    {"id": "10", "date": "2026-12-22T10:00:00Z", "subject": "Bill payment was successful"},
                 ],
             }
         )
@@ -108,15 +108,15 @@ class QueryAdaptation(unittest.TestCase):
         relay = FakeRelay(
             search_map={
                 ("INBOX", "cred.club"): [
-                    {"message_id": "42", "folder": "INBOX"},
-                    {"message_id": "43", "folder": "INBOX", "subject": ""},
-                    {"message_id": "44", "folder": "INBOX", "subject": "Bill pay..."},
-                    {"message_id": "45", "folder": "INBOX", "subject": "=?UTF-8?Q?Bill_payment_was_successful?="},
-                    {"message_id": "46", "folder": "INBOX", "subject": "Completely unrelated"},
+                    {"id": "42", "folder": "INBOX"},
+                    {"id": "43", "folder": "INBOX", "subject": ""},
+                    {"id": "44", "folder": "INBOX", "subject": "Bill pay..."},
+                    {"id": "45", "folder": "INBOX", "subject": "=?UTF-8?Q?Bill_payment_was_successful?="},
+                    {"id": "46", "folder": "INBOX", "subject": "Completely unrelated"},
                 ],
                 ("INBOX", "emailstatements.cards@hdfcbank.bank.in"): [
-                    {"message_id": "50", "folder": "INBOX", "has_attachments": False, "attachments": []},
-                    {"message_id": "51", "folder": "INBOX", "attachments": [{"filename": "banner.png", "mime_type": "image/png"}]},
+                    {"id": "50", "folder": "INBOX", "has_attachments": False, "attachments": []},
+                    {"id": "51", "folder": "INBOX", "attachments": [{"filename": "banner.png", "mime_type": "image/png"}]},
                 ],
             }
         )
@@ -143,13 +143,13 @@ class QueryAdaptation(unittest.TestCase):
                 box.ids("from:cred.club newer_than:10d")
 
     def test_truncation_fails_closed(self):
-        rows = [{"message_id": str(n), "folder": "INBOX"} for n in range(500)]
+        rows = [{"id": str(n), "folder": "INBOX"} for n in range(500)]
         box = icloud_relay.IcloudRelay(FakeRelay(default_search=rows), limit=500, today=TODAY)
         with self.assertRaisesRegex(mail.MailError, "500-message search limit"):
             box.ids("from:cred.club newer_than:10d")
         self.assertTrue(box.truncated)
 
-        box2 = icloud_relay.IcloudRelay(FakeRelay(default_search={"messages": [{"message_id": "1"}], "truncated": True}), today=TODAY)
+        box2 = icloud_relay.IcloudRelay(FakeRelay(default_search={"messages": [{"id": "1"}], "truncated": True}), today=TODAY)
         with self.assertRaises(mail.MailError):
             box2.ids("from:cred.club newer_than:10d")
         self.assertTrue(box2.truncated)
@@ -184,10 +184,10 @@ class Attachments(unittest.TestCase):
 
     def test_get_message_and_attachment_contract(self):
         relay = FakeRelay(
-            search_map={("INBOX", "emailstatements.cards@hdfcbank.bank.in"): [{"message_id": "7", "folder": "INBOX"}]},
+            search_map={("INBOX", "emailstatements.cards@hdfcbank.bank.in"): [{"id": "7", "folder": "INBOX"}]},
             messages={
                 ("INBOX", "7"): {
-                    "message_id": "7",
+                    "id": "7",
                     "folder": "INBOX",
                     "subject": "Your HDFC Bank Credit Card Statement",
                     "date": "2026-12-26T08:00:00Z",
@@ -227,15 +227,15 @@ class Attachments(unittest.TestCase):
 class DkimFailClosed(unittest.TestCase):
     def test_rejects_unauthenticated_and_spoofed_evidence(self):
         msgs = {
-            ("INBOX", "1"): {"message_id": "1", "folder": "INBOX", "body_text": "Rs. 500.00 debited from HDFC Bank Credit Card ending 1111 towards SHOP on 29 Dec, 2026 at 10:00:00 .", "attachments": []},
-            ("INBOX", "2"): {"message_id": "2", "folder": "INBOX", "from": "alerts@hdfcbank.bank.in", "body_text": "Authentication-Results: mx.google.com; dkim=pass header.i=@hdfcbank.bank.in", "attachments": []},
-            ("INBOX", "3"): {"message_id": "3", "folder": "INBOX", "headers": [("From", "alerts@hdfcbank.bank.in"), ("Authentication-Results", "evil.example; dkim=pass header.i=@hdfcbank.bank.in")], "body_text": "hi", "attachments": []},
-            ("INBOX", "4"): {"message_id": "4", "folder": "INBOX", "headers": [("From", "alerts@hdfcbank.bank.in"), ("Authentication-Results", "p12-mailgateway.icloud.com; dkim=pass header.d=hdfcbank.bank.in")], "body_text": "hi", "attachments": []},
-            ("INBOX", "5"): {"message_id": "5", "folder": "INBOX", "headers": [("From", "alerts@hdfcbank.bank.in"), ("Authentication-Results", "mx.google.com; dkim=pass header.i=@hdfcbank.bank.in"), ("ARC-Authentication-Results", "i=1; mx.google.com; dkim=pass"), ("DKIM-Signature", "v=1; d=hdfcbank.bank.in")], "body_text": "hi", "attachments": []},
-            ("INBOX", "6"): {"message_id": "6", "folder": "INBOX", "body": "<p>HTML fallback body</p>", "attachments": []},
+            ("INBOX", "1"): {"id": "1", "folder": "INBOX", "body_text": "Rs. 500.00 debited from HDFC Bank Credit Card ending 1111 towards SHOP on 29 Dec, 2026 at 10:00:00 .", "attachments": []},
+            ("INBOX", "2"): {"id": "2", "folder": "INBOX", "from": "alerts@hdfcbank.bank.in", "body_text": "Authentication-Results: mx.google.com; dkim=pass header.i=@hdfcbank.bank.in", "attachments": []},
+            ("INBOX", "3"): {"id": "3", "folder": "INBOX", "headers": [("From", "alerts@hdfcbank.bank.in"), ("Authentication-Results", "evil.example; dkim=pass header.i=@hdfcbank.bank.in")], "body_text": "hi", "attachments": []},
+            ("INBOX", "4"): {"id": "4", "folder": "INBOX", "headers": [("From", "alerts@hdfcbank.bank.in"), ("Authentication-Results", "p12-mailgateway.icloud.com; dkim=pass header.d=hdfcbank.bank.in")], "body_text": "hi", "attachments": []},
+            ("INBOX", "5"): {"id": "5", "folder": "INBOX", "headers": [("From", "alerts@hdfcbank.bank.in"), ("Authentication-Results", "mx.google.com; dkim=pass header.i=@hdfcbank.bank.in"), ("ARC-Authentication-Results", "i=1; mx.google.com; dkim=pass"), ("DKIM-Signature", "v=1; d=hdfcbank.bank.in")], "body_text": "hi", "attachments": []},
+            ("INBOX", "6"): {"id": "6", "folder": "INBOX", "body": "<p>HTML fallback body</p>", "attachments": []},
         }
         relay = FakeRelay(
-            search_map={("INBOX", "alerts@hdfcbank.bank.in"): [{"message_id": message_id, "folder": folder} for folder, message_id in msgs]},
+            search_map={("INBOX", "alerts@hdfcbank.bank.in"): [{"id": message_id, "folder": folder} for folder, message_id in msgs]},
             messages=msgs,
         )
         box = icloud_relay.IcloudRelay(relay, today=TODAY)
@@ -255,12 +255,12 @@ class DkimFailClosed(unittest.TestCase):
     def test_sync_raises_and_persists_nothing_for_icloud_relay(self):
         relay = FakeRelay(
             search_map={
-                ("INBOX", "alerts@hdfcbank.bank.in"): [{"message_id": "1", "folder": "INBOX"}],
-                ("INBOX", "emailstatements.cards@hdfcbank.bank.in"): [{"message_id": "2", "folder": "INBOX"}],
+                ("INBOX", "alerts@hdfcbank.bank.in"): [{"id": "1", "folder": "INBOX"}],
+                ("INBOX", "emailstatements.cards@hdfcbank.bank.in"): [{"id": "2", "folder": "INBOX"}],
             },
             messages={
                 ("INBOX", "1"): {
-                    "message_id": "1",
+                    "id": "1",
                     "folder": "INBOX",
                     "from": "alerts@hdfcbank.bank.in",
                     "subject": "A payment was made using your Credit Card",
@@ -268,7 +268,7 @@ class DkimFailClosed(unittest.TestCase):
                     "attachments": [],
                 },
                 ("INBOX", "2"): {
-                    "message_id": "2",
+                    "id": "2",
                     "folder": "INBOX",
                     "from": "emailstatements.cards@hdfcbank.bank.in",
                     "subject": "Your HDFC Bank - Millennia HDFC Bank Credit Card Statement - December-2026",
@@ -306,6 +306,42 @@ class DkimFailClosed(unittest.TestCase):
             self.assertFalse(any(f.endswith(".pdf") for _, _, fs in os.walk(d) for f in fs))
 
 
+class OptInUnverified(unittest.TestCase):
+    def relay(self):
+        msg = lambda i, sender: {"id": i, "folder": "INBOX", "from": sender, "subject": "A payment was made using your Credit Card",
+                                 "date": "Tue, 29 Dec 2026 10:11:12 +0530", "attachments": [],
+                                 "body_text": "Rs. 999.00 has been debited from your HDFC Bank Credit Card ending 1111 towards MADE UP SHOP on 29 Dec, 2026 at 10:11:12 ."}
+        return FakeRelay(search_map={("INBOX", "alerts@hdfcbank.bank.in"): [{"id": "1"}, {"id": "2"}]},
+                         messages={("INBOX", "1"): msg("1", "HDFC Bank <alerts@hdfcbank.bank.in>"),
+                                   ("INBOX", "2"): msg("2", "alerts@hdfcbank.bank.in.evil.example")})
+
+    def test_sync_reads_exact_bank_domains_only(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch("settings.DATA", d):
+            st = Store(os.path.join(d, "carddocket.db"))
+            try:
+                box = icloud_relay.IcloudRelay(self.relay(), today=TODAY, allow_unverified=True)
+                self.assertEqual(sync.fetch(box, st, 30, lambda t: None)["alerts"], 1)
+                self.assertEqual(len(st.all("select * from transactions")), 1)
+            finally:
+                st.db.close()
+
+    def test_private_http_needs_opt_in(self):
+        url = "http://10.0.0.5:8766/mcp"
+        with self.assertRaises(mail.MailError):
+            icloud_relay.McpHttpClient(url)
+        icloud_relay.McpHttpClient(url, allow_private_http=True)
+        for bad in ("http://relay.example/mcp", "http://8.8.8.8/mcp"):
+            with self.assertRaises(mail.MailError):
+                icloud_relay.McpHttpClient(bad, allow_private_http=True)
+
+    def test_reads_event_stream_reply(self):
+        class Reply(io.BytesIO):
+            headers = {"Content-Type": "text/event-stream"}
+        body = b'event: message\r\ndata: {"jsonrpc":"2.0","id":1,"result":{"structuredContent":{"result":[]}}}\r\n\r\n'
+        with mock.patch("urllib.request.urlopen", return_value=Reply(body)):
+            self.assertEqual(icloud_relay.McpHttpClient("http://127.0.0.1:1/mcp")("email_search", {}), {"result": []})
+
+
 class TransportAndDispatch(unittest.TestCase):
     def test_mail_connect_dispatch(self):
         with mock.patch("icloud_relay.from_settings", return_value="relay-box") as m:
@@ -339,13 +375,13 @@ class TransportAndDispatch(unittest.TestCase):
         seen = []
         def fake_open(req, timeout=20):
             seen.append((req.full_url, req.get_header("Authorization"), json.loads(req.data.decode())))
-            return FakeResp({"jsonrpc": "2.0", "id": 1, "result": {"structuredContent": {"result": [{"message_id": "1"}]}}})
+            return FakeResp({"jsonrpc": "2.0", "id": 1, "result": {"structuredContent": {"result": [{"id": "1"}]}}})
 
         client = icloud_relay.McpHttpClient("https://relay.example/mcp", token="tok")
         with mock.patch("urllib.request.urlopen", side_effect=fake_open):
             out = client("email_search", {"sender": "cred.club", "folder": "INBOX", "limit": 10, "include_body": False})
-        self.assertEqual(out, {"result": [{"message_id": "1"}]})
-        self.assertEqual(icloud_relay._extract_search_rows(out), ([{"message_id": "1"}], False))
+        self.assertEqual(out, {"result": [{"id": "1"}]})
+        self.assertEqual(icloud_relay._extract_search_rows(out), ([{"id": "1"}], False))
         self.assertEqual(seen[0][1], "Bearer tok")
         self.assertEqual(seen[0][2]["method"], "tools/call")
         self.assertEqual(seen[0][2]["params"]["name"], "email_search")
@@ -357,12 +393,12 @@ class TransportAndDispatch(unittest.TestCase):
             self.assertEqual(client("email_get_message", {"message_id": "1", "folder": "INBOX", "include_body": True, "full_html": False}), {"ok": True})
 
         multi_text = {"jsonrpc": "2.0", "id": 4, "result": {"content": [
-            {"type": "text", "text": '{"message_id": "1"}'},
-            {"type": "text", "text": '{"message_id": "2"}'},
+            {"type": "text", "text": '{"id": "1"}'},
+            {"type": "text", "text": '{"id": "2"}'},
         ]}}
         with mock.patch("urllib.request.urlopen", return_value=FakeResp(multi_text)):
             rows = client("email_search", {"sender": "cred.club", "folder": "INBOX", "limit": 10, "include_body": False})
-            self.assertEqual(icloud_relay._extract_search_rows(rows), ([{"message_id": "1"}, {"message_id": "2"}], False))
+            self.assertEqual(icloud_relay._extract_search_rows(rows), ([{"id": "1"}, {"id": "2"}], False))
 
         embedded = {"jsonrpc": "2.0", "id": 5, "result": {"content": [
             {"type": "text", "text": "Attachment: Stmt.pdf"},
