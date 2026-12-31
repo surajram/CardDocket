@@ -361,6 +361,15 @@ class Retry(unittest.TestCase):
         self.assertEqual(len(calls), 4)
 
 
+class ProxyHost(unittest.TestCase):
+    def test_only_named_hosts_are_accepted(self):
+        import server
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"CARDDOCKET_HOSTS": "cards.example"}):
+            app = server.App(d, 4840)
+            self.assertTrue(app.knows("cards.example"))
+            self.assertFalse(app.knows("evil.example"))
+
+
 class TransportAndDispatch(unittest.TestCase):
     def test_mail_connect_dispatch(self):
         with mock.patch("icloud_relay.from_settings", return_value="relay-box") as m:

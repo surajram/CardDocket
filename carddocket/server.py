@@ -34,7 +34,7 @@ class App:
         self.demo, self.port, self.lock = bool(data), port, threading.Lock()
         self.db = os.path.join(data, "demo.db") if data else settings.path("carddocket.db")
         self.store = Store(self.db)
-        self.hosts, self.name = {"127.0.0.1", "localhost"}, None   # name: this computer's short name, once it is served on the tailnet
+        self.hosts, self.name = {"127.0.0.1", "localhost", *os.environ.get("CARDDOCKET_HOSTS", "").lower().split()}, None   # name: this computer's short name, once it is served on the tailnet
         self.busy, self.problem, self.guess, self.signin, self.wake = None, None, None, None, threading.Event()
         self.syncing = threading.Lock()
         if data:
