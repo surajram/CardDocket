@@ -1,15 +1,17 @@
 [Unit]
 Description=CardDocket (reads mail through the iCloud relay)
-After=network-online.target dagobah-hermes-icloud.service tailscaled.service
+After=network-online.target dagobah-hermes-icloud.service
 Wants=network-online.target
 
 [Service]
 User=carddocket
-StateDirectory=carddocket
-StateDirectoryMode=0700
-Environment=CARDDOCKET_DATA=/var/lib/carddocket
+Environment=CARDDOCKET_DATA=/srv/data/dagobah-apps/carddocket
+# Reached through Traefik, which asks Pocket ID to sign in first.
+Environment=CARDDOCKET_HOSTS=carddocket.local.surajr.am
+ReadWritePaths=/srv/data/dagobah-apps/carddocket
+RequiresMountsFor=/srv/data/dagobah-apps/carddocket
 UMask=0077
-ExecStart=/opt/carddocket/.venv/bin/python -B /opt/carddocket/carddocket/server.py --no-browser --tailscale
+ExecStart=/opt/carddocket/.venv/bin/python -B /opt/carddocket/carddocket/server.py --no-browser
 Restart=on-failure
 NoNewPrivileges=yes
 ProtectSystem=strict

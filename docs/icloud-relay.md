@@ -80,3 +80,9 @@ computer. `deploy/carddocket.service` is the unit used for that.
 ```json
 {"mail": {"kind": "icloud_relay", "url": "http://<relay-private-ip>:8766/mcp", "allow_private_http": true, "allow_unverified": true, "timeout": 60}}
 ```
+
+## Behind a sign-in proxy
+
+On the server, `deploy/carddocket.service` listens on `127.0.0.1:4840` only and keeps its data in
+`/srv/data/dagobah-apps/carddocket`. `CARDDOCKET_HOSTS` names the address the proxy serves it at.
+CardDocket has no sign-in of its own: never expose it without a proxy that requires one.
